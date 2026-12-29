@@ -596,4 +596,195 @@ public function getTransportFeeIncomeSummary($start_date, $end_date)
         return $this->db->query($sql, $params)->result_array();
     }
 
+    public function getAllClassesDueFeeSummary()
+    {
+        $this->load->model('balancefees_model');
+        $this->load->model('setting_model');
+        $current_session = $this->setting_model->getCurrentSession();
+
+        $students = $this->db->select('student_session.id AS student_session_id')
+            ->from('student_session')
+            ->join('students', 'students.id = student_session.student_id', 'inner')
+            ->where('students.is_active', 'yes')
+            ->where('student_session.session_id', $current_session)
+            ->get()
+            ->result_array();
+
+        $due_total_fee = 0.0;
+        $due_discount  = 0.0;
+        $due_deposit   = 0.0;
+
+        foreach ($students as $st) {
+            $student_total_fees = $this->balancefees_model->getTransStudentFees($st['student_session_id']);
+            if (empty($student_total_fees)) {
+                continue;
+            }
+
+            $totalfee = 0.0;
+            $deposit  = 0.0;
+            $discount = 0.0;
+
+            foreach ($student_total_fees as $fee_group) {
+                if (!empty($fee_group->fees)) {
+                    foreach ($fee_group->fees as $each_fee) {
+                        $totalfee += (float) ($each_fee->amount ?? 0);
+                        if (!empty($each_fee->amount_detail) && isJSON($each_fee->amount_detail)) {
+                            $amount_detail = json_decode($each_fee->amount_detail);
+                            if (is_object($amount_detail) && !empty($amount_detail)) {
+                                foreach ($amount_detail as $detail_val) {
+                                    $deposit  += (float) ($detail_val->amount ?? 0);
+                                    $discount += (float) ($detail_val->amount_discount ?? 0);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            $balance = $totalfee - ($deposit + $discount);
+            if ($balance > 0) {
+                $due_total_fee += $totalfee;
+                $due_discount  += $discount;
+                $due_deposit   += $deposit;
+            }
+        }
+
+        return [
+            'fee_amount'      => $due_total_fee,
+            'discount_amount' => $due_discount,
+            'received_amount' => $due_deposit,
+        ];
+    }
+
+    public function getAllClassesTransportFeeSummary($start_date, $end_date)
+    {
+        $this->load->model('setting_model');
+        $current_session = $this->setting_model->getCurrentSession();
+
+        $rows = $this->db->select('stf.id AS stf_id, rpp.fees AS fee_amount, sfd.amount_detail')
+            ->from('student_transport_fees stf')
+            ->join('route_pickup_point rpp', 'rpp.id = stf.route_pickup_point_id', 'inner')
+            ->join('student_session ss', 'ss.id = stf.student_session_id', 'inner')
+            ->join('students s', 's.id = ss.student_id', 'inner')
+            ->join('student_fees_deposite sfd', 'sfd.student_transport_fee_id = stf.id', 'left')
+            ->where('s.is_active', 'yes')
+            ->where('ss.session_id', $current_session)
+            ->get()
+            ->result_array();
+
+        $transport_fee      = 0.0;
+        $transport_received = 0.0;
+        $transport_discount = 0.0;
+        $counted_stf        = [];
+
+        foreach ($rows as $row) {
+            $stf_id = (int) $row['stf_id'];
+            if (!isset($counted_stf[$stf_id])) {
+                $counted_stf[$stf_id] = true;
+                $transport_fee += (float) ($row['fee_amount'] ?? 0);
+            }
+
+            if (!empty($row['amount_detail']) && isJSON($row['amount_detail'])) {
+                $details = json_decode($row['amount_detail'], true);
+                if (is_array($details)) {
+                    foreach ($details as $pay) {
+                        if (empty($pay['date']) || $pay['date'] < $start_date || $pay['date'] > $end_date) {
+                            continue;
+                        }
+                        $transport_received += (float) ($pay['amount'] ?? 0);
+                        $transport_discount += (float) ($pay['amount_discount'] ?? 0);
+                    }
+                }
+            }
+        }
+
+        return [
+            'fee_amount'      => $transport_fee,
+            'discount_amount' => $transport_discount,
+            'received_amount' => $transport_received,
+        ];
+    }
+
+    public function getCashbookSummary($start_date, $end_date)
+    {
+        $school_fee_income    = 0.0;
+        $transport_fee_income = 0.0;
+        $prior_fee_income     = 0.0;
+
+        $deposites = $this->db->select('student_fees_master_id, student_transport_fee_id, amount_detail')
+            ->from('student_fees_deposite')
+            ->get()
+            ->result_array();
+
+        foreach ($deposites as $dep) {
+            if (empty($dep['amount_detail']) || !isJSON($dep['amount_detail'])) {
+                continue;
+            }
+            $details = json_decode($dep['amount_detail'], true);
+            if (!is_array($details)) {
+                continue;
+            }
+            $is_transport = !empty($dep['student_transport_fee_id']);
+
+            foreach ($details as $pay) {
+                if (empty($pay['date'])) {
+                    continue;
+                }
+                $amt = (float) ($pay['amount'] ?? 0);
+                if ($pay['date'] < $start_date) {
+                    $prior_fee_income += $amt;
+                } elseif ($pay['date'] <= $end_date) {
+                    if ($is_transport) {
+                        $transport_fee_income += $amt;
+                    } else {
+                        $school_fee_income += $amt;
+                    }
+                }
+            }
+        }
+
+        $prior_in_row = $this->db->query(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM income WHERE is_deleted = 'no' AND date < ?",
+            array($start_date)
+        )->row_array();
+
+        $prior_ex_row = $this->db->query(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE is_deleted = 'no' AND date < ?",
+            array($start_date)
+        )->row_array();
+
+        $opening_balance = $prior_fee_income + (float) ($prior_in_row['total'] ?? 0) - (float) ($prior_ex_row['total'] ?? 0);
+
+        $ledger_heads = $this->getLedgerHeadReport($start_date, $end_date);
+
+        $other_income = $this->db->query(
+            "SELECT COALESCE(ih.income_category, 'Other Income') AS name, SUM(i.amount) AS total_income
+             FROM income i
+             LEFT JOIN income_head ih ON ih.id = i.income_head_id
+             WHERE i.is_deleted = 'no' AND (i.ledger_head_id IS NULL OR i.ledger_head_id = 0) AND i.date >= ? AND i.date <= ?
+             GROUP BY i.income_head_id, ih.income_category
+             ORDER BY name ASC",
+            array($start_date, $end_date)
+        )->result_array();
+
+        $other_expense = $this->db->query(
+            "SELECT COALESCE(eh.exp_category, 'Other Expense') AS name, SUM(e.amount) AS total_expense
+             FROM expenses e
+             LEFT JOIN expense_head eh ON eh.id = e.exp_head_id
+             WHERE e.is_deleted = 'no' AND (e.ledger_head_id IS NULL OR e.ledger_head_id = 0) AND e.date >= ? AND e.date <= ?
+             GROUP BY e.exp_head_id, eh.exp_category
+             ORDER BY name ASC",
+            array($start_date, $end_date)
+        )->result_array();
+
+        return array(
+            'opening_balance'      => $opening_balance,
+            'school_fee_income'    => $school_fee_income,
+            'transport_fee_income' => $transport_fee_income,
+            'ledger_heads'         => $ledger_heads,
+            'other_income'         => $other_income,
+            'other_expense'        => $other_expense,
+        );
+    }
+
 }

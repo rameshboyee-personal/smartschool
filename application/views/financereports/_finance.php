@@ -78,6 +78,7 @@
 					
 						<li class="col-lg-4 col-md-4 col-sm-6 <?php echo set_SubSubmenu('Reports/finance/incomeexpenseledger'); ?>"><a href="<?php echo base_url(); ?>financereports/incomeexpenseledger"><i class="fa fa-file-text-o"></i> Income / Expense Ledger</a></li>
 						<li class="col-lg-4 col-md-4 col-sm-6 <?php echo set_SubSubmenu('Reports/finance/ledgerheadreport'); ?>"><a href="<?php echo base_url(); ?>financereports/ledgerheadreport"><i class="fa fa-file-text-o"></i> Ledger Head Report</a></li>
+						<li class="col-lg-4 col-md-4 col-sm-6 <?php echo set_SubSubmenu('Reports/finance/cashbook'); ?>"><a href="<?php echo base_url(); ?>financereports/cashbook"><i class="fa fa-file-text-o"></i> Cashbook</a></li>
 						
 					<?php } ?>
 					

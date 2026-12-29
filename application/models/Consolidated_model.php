@@ -508,7 +508,7 @@ public function getTransportFeeIncomeSummary($start_date, $end_date)
     return $final;
 }
 
-    public function getIncomeExpenseOpeningBalance($start_date, $ledger_head_id = null)
+    public function getIncomeExpenseOpeningBalance($start_date, $ledger_head_id = null, $include_academic = false)
     {
         $in_params = array($start_date);
         $sql_in    = "SELECT COALESCE(SUM(amount), 0) AS total FROM income WHERE is_deleted = 'no' AND date < ?";
@@ -526,10 +526,36 @@ public function getTransportFeeIncomeSummary($start_date, $end_date)
         }
         $ex_row = $this->db->query($sql_ex, $ex_params)->row_array();
 
-        return (float) ($in_row['total'] ?? 0) - (float) ($ex_row['total'] ?? 0);
+        $prior_academic = 0.0;
+        if ($include_academic && empty($ledger_head_id)) {
+            $deposites = $this->db->select('amount_detail')->from('student_fees_deposite')->get()->result_array();
+            foreach ($deposites as $dep) {
+                if (empty($dep['amount_detail']) || !isJSON($dep['amount_detail'])) {
+                    continue;
+                }
+                $details = json_decode($dep['amount_detail'], true);
+                if (!is_array($details)) {
+                    continue;
+                }
+                foreach ($details as $pay) {
+                    if (!empty($pay['date']) && $pay['date'] < $start_date) {
+                        $prior_academic += (float) ($pay['amount'] ?? 0);
+                    }
+                }
+            }
+            if ($this->db->table_exists('student_misc_items')) {
+                $misc_row = $this->db->query(
+                    "SELECT COALESCE(SUM(paid_amount), 0) AS total FROM student_misc_items WHERE paid_amount > 0 AND COALESCE(taken_date, DATE(updated_at)) < ?",
+                    array($start_date)
+                )->row_array();
+                $prior_academic += (float) ($misc_row['total'] ?? 0);
+            }
+        }
+
+        return $prior_academic + (float) ($in_row['total'] ?? 0) - (float) ($ex_row['total'] ?? 0);
     }
 
-    public function getIncomeExpenseLedger($start_date, $end_date, $type = 'all', $ledger_head_id = null)
+    public function getIncomeExpenseLedger($start_date, $end_date, $type = 'all', $ledger_head_id = null, $include_academic = false)
     {
         $parts  = array();
         $params = array();
@@ -560,8 +586,99 @@ public function getTransportFeeIncomeSummary($start_date, $end_date)
             return array();
         }
 
-        $sql = implode(" UNION ALL ", $parts) . " ORDER BY date ASC, id ASC";
-        return $this->db->query($sql, $params)->result_array();
+        $sql  = implode(" UNION ALL ", $parts) . " ORDER BY date ASC, id ASC";
+        $rows = $this->db->query($sql, $params)->result_array();
+
+        if ($include_academic && empty($ledger_head_id) && ($type === 'all' || $type === 'income')) {
+            $deposites = $this->db->select(
+                'sfd.id, sfd.student_transport_fee_id, sfd.amount_detail,
+                 COALESCE(s1.firstname, s2.firstname, "") AS firstname,
+                 COALESCE(s1.middlename, s2.middlename, "") AS middlename,
+                 COALESCE(s1.lastname, s2.lastname, "") AS lastname'
+            )
+                ->from('student_fees_deposite sfd')
+                ->join('student_fees_master sfm', 'sfm.id = sfd.student_fees_master_id', 'left')
+                ->join('student_session ss1', 'ss1.id = sfm.student_session_id', 'left')
+                ->join('students s1', 's1.id = ss1.student_id', 'left')
+                ->join('student_transport_fees stf', 'stf.id = sfd.student_transport_fee_id', 'left')
+                ->join('student_session ss2', 'ss2.id = stf.student_session_id', 'left')
+                ->join('students s2', 's2.id = ss2.student_id', 'left')
+                ->get()
+                ->result_array();
+
+            foreach ($deposites as $dep) {
+                if (empty($dep['amount_detail']) || !isJSON($dep['amount_detail'])) {
+                    continue;
+                }
+                $details = json_decode($dep['amount_detail'], true);
+                if (!is_array($details)) {
+                    continue;
+                }
+                $student_name = trim(preg_replace('/\s+/', ' ', $dep['firstname'] . ' ' . $dep['middlename'] . ' ' . $dep['lastname']));
+                $sub_head     = !empty($dep['student_transport_fee_id']) ? 'Transport Fee' : 'School Fee';
+
+                foreach ($details as $pay_key => $pay) {
+                    if (empty($pay['date']) || $pay['date'] < $start_date || $pay['date'] > $end_date) {
+                        continue;
+                    }
+                    $amt = (float) ($pay['amount'] ?? 0);
+                    if ($amt <= 0) {
+                        continue;
+                    }
+                    $rows[] = array(
+                        'id'            => (int) $dep['id'],
+                        'date'          => $pay['date'],
+                        'name'          => $student_name !== '' ? $student_name : $sub_head,
+                        'head_name'     => 'Academic Income',
+                        'sub_head_name' => $sub_head,
+                        'invoice_no'    => (string) ($pay['inv_no'] ?? $pay_key),
+                        'note'          => (string) ($pay['description'] ?? ''),
+                        'credit'        => $amt,
+                        'debit'         => 0,
+                        'entry_type'    => 'income',
+                    );
+                }
+            }
+
+            if ($this->db->table_exists('student_misc_items')) {
+                $misc_rows = $this->db->query(
+                    "SELECT smi.id, COALESCE(smi.taken_date, DATE(smi.updated_at)) AS pay_date,
+                            smi.paid_amount, mi.name AS item_name,
+                            s.firstname, s.middlename, s.lastname
+                     FROM student_misc_items smi
+                     INNER JOIN misc_items mi ON mi.id = smi.misc_item_id
+                     INNER JOIN student_session ss ON ss.id = smi.student_session_id
+                     INNER JOIN students s ON s.id = ss.student_id
+                     WHERE smi.paid_amount > 0
+                       AND COALESCE(smi.taken_date, DATE(smi.updated_at)) >= ?
+                       AND COALESCE(smi.taken_date, DATE(smi.updated_at)) <= ?",
+                    array($start_date, $end_date)
+                )->result_array();
+
+                foreach ($misc_rows as $mr) {
+                    $student_name = trim(preg_replace('/\s+/', ' ', $mr['firstname'] . ' ' . $mr['middlename'] . ' ' . $mr['lastname']));
+                    $rows[]       = array(
+                        'id'            => (int) $mr['id'],
+                        'date'          => $mr['pay_date'],
+                        'name'          => trim($student_name . ' (' . $mr['item_name'] . ')'),
+                        'head_name'     => 'Academic Income',
+                        'sub_head_name' => 'Books & Uniform Fee',
+                        'invoice_no'    => '',
+                        'note'          => '',
+                        'credit'        => (float) $mr['paid_amount'],
+                        'debit'         => 0,
+                        'entry_type'    => 'income',
+                    );
+                }
+            }
+
+            usort($rows, function ($a, $b) {
+                $cmp = strcmp($a['date'], $b['date']);
+                return ($cmp !== 0) ? $cmp : ((int) $a['id'] <=> (int) $b['id']);
+            });
+        }
+
+        return $rows;
     }
 
     public function getLedgerHeadReport($start_date, $end_date, $ledger_head_id = null)

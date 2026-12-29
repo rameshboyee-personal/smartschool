@@ -936,6 +936,7 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         $this->session->set_userdata('sub_menu', 'Reports/finance');
         $this->session->set_userdata('subsub_menu', 'Reports/finance/expense');
         $data['searchlist']  = $this->customlib->get_searchtype();
+        $data['search_type'] = 'this_year';
         $data['date_type']   = $this->customlib->date_type();
         $data['date_typeid'] = '';
 
@@ -1017,6 +1018,7 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         $this->session->set_userdata('sub_menu', 'Reports/finance');
         $this->session->set_userdata('subsub_menu', 'Reports/finance/payroll');
         $data['searchlist']  = $this->customlib->get_searchtype();
+        $data['search_type'] = 'this_year';
         $data['date_type']   = $this->customlib->date_type();
         $data['date_typeid'] = '';
 
@@ -1049,6 +1051,7 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         $this->session->set_userdata('sub_menu', 'Reports/finance');
         $this->session->set_userdata('subsub_menu', 'Reports/finance/incomegroup');
         $data['searchlist']  = $this->customlib->get_searchtype();
+        $data['search_type'] = 'this_year';
         $data['date_type']   = $this->customlib->date_type();
         $data['date_typeid'] = '';
         $data['headlist']    = $this->incomehead_model->get();
@@ -1174,6 +1177,7 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         $this->session->set_userdata('sub_menu', 'Reports/finance');
         $this->session->set_userdata('subsub_menu', 'Reports/finance/expensegroup');
         $data['searchlist']  = $this->customlib->get_searchtype();
+        $data['search_type'] = 'this_year';
         $data['date_type']   = $this->customlib->date_type();
         $data['date_typeid'] = '';
         $data['headlist']    = $this->expensehead_model->get();
@@ -1408,6 +1412,7 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         $this->session->set_userdata('sub_menu', 'Reports/finance');
         $this->session->set_userdata('subsub_menu', 'Reports/finance/consolidated_report');
         $data['searchlist']  = $this->customlib->get_searchtype();
+        $data['search_type'] = 'this_year';
         $data['date_type']   = $this->customlib->date_type();
         $data['date_typeid'] = '';
         $data['headlist']    = $this->Consolidated_model->get();
@@ -1423,13 +1428,7 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         $draw        = intval($this->input->post('draw') ?? 1);
 
         if (empty($search_type)) {
-            echo json_encode([
-                'draw'            => $draw,
-                'recordsTotal'    => 0,
-                'recordsFiltered' => 0,
-                'data'            => []
-            ]);
-            return;
+            $search_type = 'this_year';
         }
 
         $dates      = $this->customlib->get_betweendate($search_type);
@@ -1531,8 +1530,8 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         }
 
         $currency        = $this->customlib->getSchoolCurrencyFormat();
-        $opening_balance = ($entry_type === 'all') ? $this->Consolidated_model->getIncomeExpenseOpeningBalance($start_date, $ledger_head_id) : 0.0;
-        $rows            = $this->Consolidated_model->getIncomeExpenseLedger($start_date, $end_date, $entry_type, $ledger_head_id);
+        $opening_balance = ($entry_type === 'all') ? $this->Consolidated_model->getIncomeExpenseOpeningBalance($start_date, $ledger_head_id, true) : 0.0;
+        $rows            = $this->Consolidated_model->getIncomeExpenseLedger($start_date, $end_date, $entry_type, $ledger_head_id, true);
 
         $data          = array();
         $running       = $opening_balance;

@@ -67,47 +67,67 @@
                             <a href="<?php echo site_url('miscitem/count_report'); ?>" class="btn btn-xs btn-success"><i class="fa fa-bar-chart"></i> Student Count Report</a>
                         </div>
                     </div>
-                    <form action="<?php echo site_url('miscitem/index'); ?>" method="post">
-                        <div class="box-body">
-                            <div class="row">
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>Item <small class="req">*</small></label>
-                                        <select name="misc_item_id" id="misc_item_id" class="form-control" required>
-                                            <option value="">Select</option>
-                                            <?php foreach ($items as $item) { ?>
-                                                <option value="<?php echo $item->id; ?>" data-cost="<?php echo $item->default_cost; ?>" <?php echo ($selected_item == $item->id) ? 'selected' : ''; ?>>
-                                                    <?php echo htmlspecialchars($item->name); ?>
-                                                </option>
-                                            <?php } ?>
-                                        </select>
+                    <div class="box-body">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <form id="miscSearchForm" action="<?php echo site_url('miscitem/index'); ?>" method="post">
+                                    <div class="row">
+                                        <div class="col-md-4">
+                                            <div class="form-group">
+                                                <label>Item <small class="req">*</small></label>
+                                                <select name="misc_item_id" id="misc_item_id" class="form-control" required>
+                                                    <option value="">Select</option>
+                                                    <?php foreach ($items as $item) { ?>
+                                                        <option value="<?php echo $item->id; ?>" data-cost="<?php echo $item->default_cost; ?>" <?php echo ($selected_item == $item->id) ? 'selected' : ''; ?>>
+                                                            <?php echo htmlspecialchars($item->name); ?>
+                                                        </option>
+                                                    <?php } ?>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="form-group">
+                                                <label>Class <small class="req">*</small></label>
+                                                <select id="class_id" name="class_id" class="form-control" required>
+                                                    <option value="">Select</option>
+                                                    <?php foreach ($classlist as $class) { ?>
+                                                        <option value="<?php echo $class['id']; ?>" <?php echo ($class_id == $class['id']) ? 'selected' : ''; ?>><?php echo $class['class']; ?></option>
+                                                    <?php } ?>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="form-group">
+                                                <label>Section <small class="req">*</small></label>
+                                                <select id="section_id" name="section_id" class="form-control" required>
+                                                    <option value="">Select</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-12">
+                                            <button type="submit" class="btn btn-primary btn-sm pull-right"><i class="fa fa-search"></i> Search</button>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>Class <small class="req">*</small></label>
-                                        <select id="class_id" name="class_id" class="form-control" required>
-                                            <option value="">Select</option>
-                                            <?php foreach ($classlist as $class) { ?>
-                                                <option value="<?php echo $class['id']; ?>" <?php echo ($class_id == $class['id']) ? 'selected' : ''; ?>><?php echo $class['class']; ?></option>
-                                            <?php } ?>
-                                        </select>
+                                </form>
+                            </div>
+                            <div class="col-md-4">
+                                <form id="miscKeywordForm" action="<?php echo site_url('miscitem/index'); ?>" method="post">
+                                    <input type="hidden" name="misc_item_id" id="keyword_misc_item_id" value="<?php echo htmlspecialchars((string) $selected_item); ?>">
+                                    <div class="row">
+                                        <div class="col-md-12">
+                                            <div class="form-group">
+                                                <label>Search By Keyword</label>
+                                                <input type="text" id="keyword" name="keyword" class="form-control" value="<?php echo htmlspecialchars(isset($keyword) ? $keyword : ''); ?>" placeholder="Search By Student Name, Adm No, Father Name, Mobile" required>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-12">
+                                            <button type="submit" class="btn btn-primary btn-sm pull-right"><i class="fa fa-search"></i> Search</button>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <div class="form-group">
-                                        <label>Section <small class="req">*</small></label>
-                                        <select id="section_id" name="section_id" class="form-control" required>
-                                            <option value="">Select</option>
-                                        </select>
-                                    </div>
-                                </div>
+                                </form>
                             </div>
                         </div>
-                        <div class="box-footer">
-                            <button type="submit" class="btn btn-primary pull-right"><i class="fa fa-search"></i> Search</button>
-                        </div>
-                    </form>
+                    </div>
                 </div>
 
                 <?php if (!empty($students)) { ?>
@@ -119,6 +139,7 @@
                             <input type="hidden" name="misc_item_id" value="<?php echo $selected_item; ?>">
                             <input type="hidden" name="class_id" value="<?php echo $class_id; ?>">
                             <input type="hidden" name="section_id" value="<?php echo $section_id; ?>">
+                            <input type="hidden" name="keyword" value="<?php echo htmlspecialchars(isset($keyword) ? $keyword : ''); ?>">
                             <input type="hidden" name="save_students" value="1">
 
                             <div class="box-body table-responsive">
@@ -127,6 +148,7 @@
                                         <tr>
                                             <th>Adm No</th>
                                             <th>Student Name</th>
+                                            <th>Class</th>
                                             <th class="text-center">Taken</th>
                                             <th>Actual Cost</th>
                                             <th>Paid</th>
@@ -144,6 +166,7 @@
                                                     <input type="hidden" name="student_session_id[]" value="<?php echo $stu->student_session_id; ?>">
                                                 </td>
                                                 <td><?php echo htmlspecialchars(trim($stu->firstname . ' ' . $stu->middlename . ' ' . $stu->lastname)); ?></td>
+                                                <td><?php echo htmlspecialchars($stu->class . ' (' . $stu->section . ')'); ?></td>
                                                 <td class="text-center">
                                                     <input type="checkbox" class="taken-chk" name="is_taken[]" value="<?php echo $stu->student_session_id; ?>" <?php echo ($stu->is_taken == 1) ? 'checked' : ''; ?>>
                                                 </td>
@@ -227,5 +250,17 @@ $(document).ready(function () {
         var paid = parseFloat($tr.find('.paid-input').val()) || 0;
         $tr.find('.due-cell').text((cost - paid).toFixed(2));
     }
+
+    $('#miscKeywordForm').on('submit', function (e) {
+        var itemId  = $('#misc_item_id').val();
+        var keyword = $.trim($('#keyword').val());
+        if (keyword === '') {
+            e.preventDefault();
+            alert('Please enter a Search By Keyword.');
+            $('#keyword').focus();
+            return;
+        }
+        $('#keyword_misc_item_id').val(itemId);
+    });
 });
 </script>

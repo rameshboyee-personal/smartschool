@@ -753,9 +753,26 @@ public function getTransportFeeIncomeSummary($start_date, $end_date)
             array($start_date)
         )->row_array();
 
-        $opening_balance = $prior_fee_income + (float) ($prior_in_row['total'] ?? 0) - (float) ($prior_ex_row['total'] ?? 0);
+        $prior_misc_income    = 0.0;
+        $books_uniform_income = 0.0;
+        if ($this->db->table_exists('student_misc_items')) {
+            $misc_prior_row = $this->db->query(
+                "SELECT COALESCE(SUM(paid_amount), 0) AS total FROM student_misc_items WHERE paid_amount > 0 AND COALESCE(taken_date, DATE(updated_at)) < ?",
+                array($start_date)
+            )->row_array();
+            $prior_misc_income = (float) ($misc_prior_row['total'] ?? 0);
 
-        $ledger_heads = $this->getLedgerHeadReport($start_date, $end_date);
+            $misc_period_row = $this->db->query(
+                "SELECT COALESCE(SUM(paid_amount), 0) AS total FROM student_misc_items WHERE paid_amount > 0 AND COALESCE(taken_date, DATE(updated_at)) >= ? AND COALESCE(taken_date, DATE(updated_at)) <= ?",
+                array($start_date, $end_date)
+            )->row_array();
+            $books_uniform_income = (float) ($misc_period_row['total'] ?? 0);
+        }
+
+        $opening_balance = $prior_fee_income + $prior_misc_income + (float) ($prior_in_row['total'] ?? 0) - (float) ($prior_ex_row['total'] ?? 0);
+
+        $ledger_heads         = $this->getLedgerHeadReport($start_date, $end_date);
+        $ledger_head_subheads = $this->getLedgerHeadSubHeadReport($start_date, $end_date);
 
         $other_income = $this->db->query(
             "SELECT COALESCE(ih.income_category, 'Other Income') AS name, SUM(i.amount) AS total_income
@@ -781,10 +798,40 @@ public function getTransportFeeIncomeSummary($start_date, $end_date)
             'opening_balance'      => $opening_balance,
             'school_fee_income'    => $school_fee_income,
             'transport_fee_income' => $transport_fee_income,
+            'books_uniform_income' => $books_uniform_income,
             'ledger_heads'         => $ledger_heads,
+            'ledger_head_subheads' => $ledger_head_subheads,
             'other_income'         => $other_income,
             'other_expense'        => $other_expense,
         );
+    }
+
+    public function getLedgerHeadSubHeadReport($start_date, $end_date)
+    {
+        $sql = "SELECT
+                    agg.ledger_head_id,
+                    lh.head_name,
+                    agg.ledger_sub_head_id,
+                    COALESCE(lsh.sub_head_name, 'General') AS sub_head_name,
+                    SUM(agg.total_income) AS total_income,
+                    SUM(agg.total_expense) AS total_expense
+                FROM (
+                    SELECT ledger_head_id, COALESCE(ledger_sub_head_id, 0) AS ledger_sub_head_id, SUM(amount) AS total_income, 0 AS total_expense
+                    FROM income
+                    WHERE is_deleted = 'no' AND ledger_head_id IS NOT NULL AND ledger_head_id > 0 AND date >= ? AND date <= ?
+                    GROUP BY ledger_head_id, COALESCE(ledger_sub_head_id, 0)
+                    UNION ALL
+                    SELECT ledger_head_id, COALESCE(ledger_sub_head_id, 0) AS ledger_sub_head_id, 0 AS total_income, SUM(amount) AS total_expense
+                    FROM expenses
+                    WHERE is_deleted = 'no' AND ledger_head_id IS NOT NULL AND ledger_head_id > 0 AND date >= ? AND date <= ?
+                    GROUP BY ledger_head_id, COALESCE(ledger_sub_head_id, 0)
+                ) agg
+                INNER JOIN ledger_heads lh ON lh.id = agg.ledger_head_id
+                LEFT JOIN ledger_sub_heads lsh ON lsh.id = agg.ledger_sub_head_id
+                GROUP BY agg.ledger_head_id, lh.head_name, agg.ledger_sub_head_id, lsh.sub_head_name
+                ORDER BY lh.head_name ASC, (agg.ledger_sub_head_id = 0) ASC, lsh.sub_head_name ASC";
+
+        return $this->db->query($sql, array($start_date, $end_date, $start_date, $end_date))->result_array();
     }
 
 }

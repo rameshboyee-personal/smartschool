@@ -25,7 +25,12 @@ class Miscitem extends Admin_Controller
         $data['selected_item'] = $this->input->post('misc_item_id');
         $data['class_id']      = $this->input->post('class_id');
         $data['section_id']    = $this->input->post('section_id');
+        $data['keyword']       = trim((string) $this->input->post('keyword'));
         $data['students']      = array();
+
+        if (empty($data['selected_item']) && $data['keyword'] !== '' && !empty($data['items'])) {
+            $data['selected_item'] = $data['items'][0]->id;
+        }
 
         if ($this->input->server('REQUEST_METHOD') === 'POST' && $this->input->post('save_students') == '1') {
             $misc_item_id        = (int) $this->input->post('misc_item_id');
@@ -62,8 +67,8 @@ class Miscitem extends Admin_Controller
             $this->session->set_flashdata('msg', '<div class="alert alert-success">Misc item records saved successfully.</div>');
         }
 
-        if (!empty($data['selected_item']) && !empty($data['class_id']) && !empty($data['section_id'])) {
-            $data['students']      = $this->miscitem_model->getStudentsWithMiscItem($data['class_id'], $data['section_id'], $data['selected_item'], $session_id);
+        if (!empty($data['selected_item']) && ((!empty($data['class_id']) && !empty($data['section_id'])) || $data['keyword'] !== '')) {
+            $data['students']          = $this->miscitem_model->getStudentsWithMiscItem($data['class_id'], $data['section_id'], $data['selected_item'], $session_id, $data['keyword']);
             $data['selected_item_obj'] = $this->miscitem_model->getItemById($data['selected_item']);
         }
 
@@ -116,6 +121,7 @@ class Miscitem extends Admin_Controller
         $from_date  = $this->input->post('from_date');
         $to_date    = $this->input->post('to_date');
         $status     = $this->input->post('status') ? $this->input->post('status') : 'all';
+        $keyword    = trim((string) $this->input->post('keyword'));
 
         $data['selected_item']     = $misc_item_id;
         $data['selected_item_obj'] = $misc_item_id ? $this->miscitem_model->getItemById($misc_item_id) : null;
@@ -124,7 +130,8 @@ class Miscitem extends Admin_Controller
         $data['from_date']         = $from_date;
         $data['to_date']           = $to_date;
         $data['status']            = $status;
-        $data['report_rows']       = $misc_item_id ? $this->miscitem_model->getPaidNotPaidReport($misc_item_id, $session_id, $class_id, $section_id, $from_date, $to_date, $status) : array();
+        $data['keyword']           = $keyword;
+        $data['report_rows']       = $misc_item_id ? $this->miscitem_model->getPaidNotPaidReport($misc_item_id, $session_id, $class_id, $section_id, $from_date, $to_date, $status, $keyword) : array();
 
         $this->load->view('layout/header', $data);
         $this->load->view('miscitem/paid_report', $data);
@@ -146,9 +153,11 @@ class Miscitem extends Admin_Controller
             $misc_item_id = $data['items'][0]->id;
         }
 
+        $keyword                   = trim((string) $this->input->post('keyword'));
         $data['selected_item']     = $misc_item_id;
         $data['selected_item_obj'] = $misc_item_id ? $this->miscitem_model->getItemById($misc_item_id) : null;
-        $data['report_rows']       = $misc_item_id ? $this->miscitem_model->getStudentCountReport($misc_item_id, $session_id) : array();
+        $data['keyword']           = $keyword;
+        $data['report_rows']       = $misc_item_id ? $this->miscitem_model->getStudentCountReport($misc_item_id, $session_id, $keyword) : array();
 
         $this->load->view('layout/header', $data);
         $this->load->view('miscitem/count_report', $data);

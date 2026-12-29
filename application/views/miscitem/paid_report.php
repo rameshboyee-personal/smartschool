@@ -19,56 +19,74 @@
             <div class="box-header with-border">
                 <h3 class="box-title">Filter Report</h3>
             </div>
-            <form action="<?php echo site_url('miscitem/paid_report'); ?>" method="post">
-                <div class="box-body">
-                    <div class="row">
-                        <div class="col-md-2">
-                            <label>Item</label>
-                            <select name="misc_item_id" class="form-control" required>
-                                <?php foreach ($items as $item) { ?>
-                                    <option value="<?php echo $item->id; ?>" <?php echo ($selected_item == $item->id) ? 'selected' : ''; ?>><?php echo htmlspecialchars($item->name); ?></option>
-                                <?php } ?>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label>Class</label>
-                            <select name="class_id" id="class_id" class="form-control">
-                                <option value="">All</option>
-                                <?php foreach ($classlist as $class) { ?>
-                                    <option value="<?php echo $class['id']; ?>" <?php echo ($class_id == $class['id']) ? 'selected' : ''; ?>><?php echo $class['class']; ?></option>
-                                <?php } ?>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label>Section</label>
-                            <select name="section_id" id="section_id" class="form-control">
-                                <option value="">All</option>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label>From Date</label>
-                            <input type="date" name="from_date" class="form-control" value="<?php echo htmlspecialchars($from_date); ?>">
-                        </div>
-                        <div class="col-md-2">
-                            <label>To Date</label>
-                            <input type="date" name="to_date" class="form-control" value="<?php echo htmlspecialchars($to_date); ?>">
-                        </div>
-                        <div class="col-md-2">
-                            <label>Status</label>
-                            <select name="status" class="form-control">
-                                <option value="all" <?php echo ($status == 'all') ? 'selected' : ''; ?>>All</option>
-                                <option value="paid" <?php echo ($status == 'paid') ? 'selected' : ''; ?>>Paid</option>
-                                <option value="not_paid" <?php echo ($status == 'not_paid') ? 'selected' : ''; ?>>Not Paid (Due)</option>
-                                <option value="not_taken" <?php echo ($status == 'not_taken') ? 'selected' : ''; ?>>Not Taken</option>
-                            </select>
-                        </div>
+            <div class="box-body">
+                <div class="row">
+                    <div class="col-md-9">
+                        <form action="<?php echo site_url('miscitem/paid_report'); ?>" method="post">
+                            <div class="row">
+                                <div class="col-md-2">
+                                    <label>Item</label>
+                                    <select name="misc_item_id" id="misc_item_id" class="form-control" required>
+                                        <?php foreach ($items as $item) { ?>
+                                            <option value="<?php echo $item->id; ?>" <?php echo ($selected_item == $item->id) ? 'selected' : ''; ?>><?php echo htmlspecialchars($item->name); ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label>Class</label>
+                                    <select name="class_id" id="class_id" class="form-control">
+                                        <option value="">All</option>
+                                        <?php foreach ($classlist as $class) { ?>
+                                            <option value="<?php echo $class['id']; ?>" <?php echo ($class_id == $class['id']) ? 'selected' : ''; ?>><?php echo $class['class']; ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label>Section</label>
+                                    <select name="section_id" id="section_id" class="form-control">
+                                        <option value="">All</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label>From Date</label>
+                                    <input type="date" name="from_date" class="form-control" value="<?php echo htmlspecialchars($from_date); ?>">
+                                </div>
+                                <div class="col-md-2">
+                                    <label>To Date</label>
+                                    <input type="date" name="to_date" class="form-control" value="<?php echo htmlspecialchars($to_date); ?>">
+                                </div>
+                                <div class="col-md-2">
+                                    <label>Status</label>
+                                    <select name="status" class="form-control">
+                                        <option value="all" <?php echo ($status == 'all') ? 'selected' : ''; ?>>All</option>
+                                        <option value="paid" <?php echo ($status == 'paid') ? 'selected' : ''; ?>>Paid</option>
+                                        <option value="not_paid" <?php echo ($status == 'not_paid') ? 'selected' : ''; ?>>Not Paid (Due)</option>
+                                        <option value="not_taken" <?php echo ($status == 'not_taken') ? 'selected' : ''; ?>>Not Taken</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-12" style="margin-top: 10px;">
+                                    <button type="button" class="btn btn-default" onclick="window.print();"><i class="fa fa-print"></i> Print</button>
+                                    <button type="submit" class="btn btn-primary pull-right"><i class="fa fa-search"></i> Search</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="col-md-3">
+                        <form id="paidKeywordForm" action="<?php echo site_url('miscitem/paid_report'); ?>" method="post">
+                            <input type="hidden" name="misc_item_id" id="keyword_misc_item_id" value="<?php echo htmlspecialchars((string) $selected_item); ?>">
+                            <div class="row">
+                                <div class="col-md-12">
+                                    <label>Search By Keyword</label>
+                                    <input type="text" name="keyword" id="keyword" class="form-control" value="<?php echo htmlspecialchars(isset($keyword) ? $keyword : ''); ?>" placeholder="Student Name, Adm No, Father, Mobile" required>
+                                </div>
+                                <div class="col-md-12" style="margin-top: 10px;">
+                                    <button type="submit" class="btn btn-primary pull-right"><i class="fa fa-search"></i> Search</button>
+                                </div>
+                            </div>
+                        </form>
                     </div>
                 </div>
-                <div class="box-footer">
-                    <button type="button" class="btn btn-default" onclick="window.print();"><i class="fa fa-print"></i> Print</button>
-                    <button type="submit" class="btn btn-primary pull-right"><i class="fa fa-search"></i> Search</button>
-                </div>
-            </form>
+            </div>
         </div>
 
         <div class="box box-default">
@@ -162,5 +180,8 @@ $(document).ready(function () {
             }
         });
     }
+    $(document).on('change', '#misc_item_id', function () {
+        $('#keyword_misc_item_id').val($(this).val());
+    });
 });
 </script>

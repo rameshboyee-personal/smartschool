@@ -1437,53 +1437,50 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
         $end_date   = date('Y-m-d', strtotime($dates['to_date']));
         $currency   = $this->customlib->getSchoolCurrencyFormat();
 
-        $feeGroupData = $this->Consolidated_model->getFeeGroupAmountSummary($start_date, $end_date);
-        $data         = [];
+        $feeGroupData     = $this->Consolidated_model->getFeeGroupAmountSummary($start_date, $end_date);
+        $dueFeeData       = $this->Consolidated_model->getAllClassesDueFeeSummary();
+        $transportFeeData = $this->Consolidated_model->getAllClassesTransportFeeSummary($start_date, $end_date);
+        $data             = [];
+
+        $school_fee      = 0.0;
+        $school_discount = 0.0;
+        $school_received = 0.0;
+
+        foreach ($feeGroupData as $row) {
+            $school_fee      += (float) $row['fee_amount'];
+            $school_discount += (float) $row['discount_amount'];
+            $school_received += (float) $row['received_amount'];
+        }
+
+        $school_final       = $school_fee - $school_discount;
+        $school_outstanding = $school_final - $school_received;
+
+        $due_fee         = (float) $dueFeeData['fee_amount'];
+        $due_discount    = (float) $dueFeeData['discount_amount'];
+        $due_final       = $due_fee - $due_discount;
+        $due_received    = (float) $dueFeeData['received_amount'];
+        $due_outstanding = $due_final - $due_received;
+
+        $transport_fee         = (float) $transportFeeData['fee_amount'];
+        $transport_discount    = (float) $transportFeeData['discount_amount'];
+        $transport_final       = $transport_fee - $transport_discount;
+        $transport_received    = (float) $transportFeeData['received_amount'];
+        $transport_outstanding = $transport_final - $transport_received;
 
         $sections = [
-            [
-                'label' => '1. Total Fee',
-                'calc'  => function ($row) {
-                    return (float) $row['fee_amount'];
-                },
-            ],
-            [
-                'label' => '2. Discount',
-                'calc'  => function ($row) {
-                    return (float) $row['discount_amount'];
-                },
-            ],
-            [
-                'label' => '3. Final Amount',
-                'calc'  => function ($row) {
-                    return (float) $row['fee_amount'] - (float) $row['discount_amount'];
-                },
-            ],
-            [
-                'label' => '4. Received Amount',
-                'calc'  => function ($row) {
-                    return (float) $row['received_amount'];
-                },
-            ],
-            [
-                'label' => '5. OutStanding Amount',
-                'calc'  => function ($row) {
-                    $final = (float) $row['fee_amount'] - (float) $row['discount_amount'];
-                    return $final - (float) $row['received_amount'];
-                },
-            ],
+            ['label' => '1. Total Fee',          'school' => $school_fee,         'due' => $due_fee,         'transport' => $transport_fee],
+            ['label' => '2. Discount',           'school' => $school_discount,    'due' => $due_discount,    'transport' => $transport_discount],
+            ['label' => '3. Final Amount',       'school' => $school_final,       'due' => $due_final,       'transport' => $transport_final],
+            ['label' => '4. Received Amount',    'school' => $school_received,    'due' => $due_received,    'transport' => $transport_received],
+            ['label' => '5. OutStanding Amount', 'school' => $school_outstanding, 'due' => $due_outstanding, 'transport' => $transport_outstanding],
         ];
 
         foreach ($sections as $section) {
-            $section_total = 0.0;
-            $first         = true;
-            foreach ($feeGroupData as $row) {
-                $val            = $section['calc']($row);
-                $data[]         = [$first ? $section['label'] : '', $row['name'], $currency . amountFormat($val)];
-                $section_total += $val;
-                $first          = false;
-            }
-            $data[] = ['', '<b>Total</b>', '<b>' . $currency . amountFormat($section_total) . '</b>'];
+            $total  = $section['school'] + $section['due'] + $section['transport'];
+            $data[] = [$section['label'], 'School Fee', $currency . amountFormat($section['school'])];
+            $data[] = ['', 'Due Fee', $currency . amountFormat($section['due'])];
+            $data[] = ['', 'Transport Fee', $currency . amountFormat($section['transport'])];
+            $data[] = ['', '<b>Total</b>', '<b>' . $currency . amountFormat($total) . '</b>'];
         }
 
         echo json_encode([
@@ -2148,6 +2145,11 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
             $inc = (float) $r['total_income'];
             $exp = (float) $r['total_expense'];
             $net = $inc - $exp;
+
+            if (abs($net) < 0.00001) {
+                continue;
+            }
+
             $grand_income  += $inc;
             $grand_expense += $exp;
 
@@ -2176,6 +2178,146 @@ if (($userdata["role_id"] == 2) && ($userdata["class_teacher"] == "yes")) {
                 'income'  => $currency . amountFormat($grand_income),
                 'expense' => $currency . amountFormat($grand_expense),
                 'net'     => $currency . amountFormat($grand_net),
+            ),
+        ));
+    }
+
+    public function cashbook()
+    {
+        if (!$this->rbac->hasPrivilege('income', 'can_view') && !$this->rbac->hasPrivilege('expense', 'can_view')) {
+            access_denied();
+        }
+
+        $this->session->set_userdata('top_menu', 'Reports');
+        $this->session->set_userdata('sub_menu', 'Reports/finance');
+        $this->session->set_userdata('subsub_menu', 'Reports/finance/cashbook');
+
+        $data['searchlist'] = $this->customlib->get_searchtype();
+
+        $this->load->view('layout/header', $data);
+        $this->load->view('financereports/cashbook', $data);
+        $this->load->view('layout/footer', $data);
+    }
+
+    public function getcashbook()
+    {
+        if (!$this->rbac->hasPrivilege('income', 'can_view') && !$this->rbac->hasPrivilege('expense', 'can_view')) {
+            access_denied();
+        }
+
+        $this->load->model('Consolidated_model');
+        $search_type = $this->input->post('search_type') ?: 'this_month';
+        $draw        = intval($this->input->post('draw') ?? 1);
+
+        if ($search_type === 'period') {
+            $date_from  = $this->input->post('date_from');
+            $date_to    = $this->input->post('date_to');
+            $start_date = !empty($date_from) ? date('Y-m-d', $this->customlib->datetostrtotime($date_from)) : date('Y-m-01');
+            $end_date   = !empty($date_to) ? date('Y-m-d', $this->customlib->datetostrtotime($date_to)) : date('Y-m-d');
+        } else {
+            $dates      = $this->customlib->get_betweendate($search_type);
+            $start_date = date('Y-m-d', strtotime($dates['from_date']));
+            $end_date   = date('Y-m-d', strtotime($dates['to_date']));
+        }
+
+        $currency = $this->customlib->getSchoolCurrencyFormat();
+        $cb       = $this->Consolidated_model->getCashbookSummary($start_date, $end_date);
+
+        $data          = array();
+        $total_income  = 0.0;
+        $total_expense = 0.0;
+
+        // 1. Academic Income
+        $acad_income = (float) $cb['school_fee_income'] + (float) $cb['transport_fee_income'] + (float) $cb['books_uniform_income'];
+        $total_income += $acad_income;
+        $data[] = array('<b>Academic Income</b>', '', '', '<b>' . $currency . amountFormat($acad_income) . '</b>', $currency . amountFormat(0));
+        $data[] = array('', 'School Fee', '', $currency . amountFormat($cb['school_fee_income']), $currency . amountFormat(0));
+        $data[] = array('', 'Transport Fee', '', $currency . amountFormat($cb['transport_fee_income']), $currency . amountFormat(0));
+        $data[] = array('', 'Books & Uniform Fee', '', $currency . amountFormat($cb['books_uniform_income']), $currency . amountFormat(0));
+
+        // 2. Ledger Heads & Sub Heads
+        $active_lh  = array();
+        $lh_inc_sum = 0.0;
+        $lh_exp_sum = 0.0;
+        foreach ($cb['ledger_head_subheads'] as $row) {
+            $inc = (float) $row['total_income'];
+            $exp = (float) $row['total_expense'];
+            if ($inc <= 0 && $exp <= 0) {
+                continue;
+            }
+            $active_lh[] = $row;
+            $lh_inc_sum += $inc;
+            $lh_exp_sum += $exp;
+        }
+        if (!empty($active_lh)) {
+            $total_income  += $lh_inc_sum;
+            $total_expense += $lh_exp_sum;
+            $data[] = array('<b>Ledger Heads</b>', '', '', '<b>' . $currency . amountFormat($lh_inc_sum) . '</b>', '<b>' . $currency . amountFormat($lh_exp_sum) . '</b>');
+            $last_head_id = null;
+            foreach ($active_lh as $lh) {
+                $hid          = (int) $lh['ledger_head_id'];
+                $head_cell    = ($hid !== $last_head_id) ? htmlspecialchars($lh['head_name'], ENT_QUOTES, 'UTF-8') : '';
+                $last_head_id = $hid;
+
+                $data[] = array(
+                    '',
+                    $head_cell,
+                    htmlspecialchars($lh['sub_head_name'], ENT_QUOTES, 'UTF-8'),
+                    $currency . amountFormat($lh['total_income']),
+                    $currency . amountFormat($lh['total_expense']),
+                );
+            }
+        }
+
+        // 3. Other Income (non-Ledger-Head)
+        if (!empty($cb['other_income'])) {
+            $other_inc_sum = 0.0;
+            foreach ($cb['other_income'] as $oi) {
+                $other_inc_sum += (float) $oi['total_income'];
+            }
+            $total_income += $other_inc_sum;
+            $data[] = array('<b>Other Income</b>', '', '', '<b>' . $currency . amountFormat($other_inc_sum) . '</b>', $currency . amountFormat(0));
+            foreach ($cb['other_income'] as $oi) {
+                $data[] = array('', htmlspecialchars($oi['name'], ENT_QUOTES, 'UTF-8'), '', $currency . amountFormat($oi['total_income']), $currency . amountFormat(0));
+            }
+        }
+
+        // 4. Other Expenses (non-Ledger-Head)
+        if (!empty($cb['other_expense'])) {
+            $other_exp_sum = 0.0;
+            foreach ($cb['other_expense'] as $oe) {
+                $other_exp_sum += (float) $oe['total_expense'];
+            }
+            $total_expense += $other_exp_sum;
+            $data[] = array('<b>Expenses</b>', '', '', $currency . amountFormat(0), '<b>' . $currency . amountFormat($other_exp_sum) . '</b>');
+            foreach ($cb['other_expense'] as $oe) {
+                $data[] = array('', htmlspecialchars($oe['name'], ENT_QUOTES, 'UTF-8'), '', $currency . amountFormat(0), $currency . amountFormat($oe['total_expense']));
+            }
+        }
+
+        // 5. Opening Balance
+        $opening  = (float) $cb['opening_balance'];
+        $open_inc = ($opening >= 0) ? $opening : 0.0;
+        $open_exp = ($opening < 0) ? abs($opening) : 0.0;
+        $total_income  += $open_inc;
+        $total_expense += $open_exp;
+        $data[] = array('<b>Opening Balance</b>', '', '', '<b>' . $currency . amountFormat($open_inc) . '</b>', '<b>' . $currency . amountFormat($open_exp) . '</b>');
+        $data[] = array('', 'Cash Account', '', $currency . amountFormat($open_inc), $currency . amountFormat($open_exp));
+
+        // 6. Grand Total
+        $closing_balance = $total_income - $total_expense;
+        $data[] = array('<b>Total</b>', '', '', '<b>' . $currency . amountFormat($total_income) . '</b>', '<b>' . $currency . amountFormat($total_expense) . '</b>');
+
+        echo json_encode(array(
+            'draw'            => $draw,
+            'recordsTotal'    => count($data),
+            'recordsFiltered' => count($data),
+            'data'            => $data,
+            'summary'         => array(
+                'opening' => $currency . amountFormat($opening),
+                'income'  => $currency . amountFormat($total_income - $open_inc),
+                'expense' => $currency . amountFormat($total_expense - $open_exp),
+                'closing' => $currency . amountFormat($closing_balance),
             ),
         ));
     }

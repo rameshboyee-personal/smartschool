@@ -80,7 +80,7 @@ class Miscitem_model extends CI_Model
         return $this->db->where('id', (int) $id)->delete('misc_items');
     }
 
-    public function getStudentsWithMiscItem($class_id, $section_id, $misc_item_id, $session_id)
+    public function getStudentsWithMiscItem($class_id, $section_id, $misc_item_id, $session_id, $keyword = '')
     {
         $sql = "SELECT
                     student_session.id AS student_session_id,
@@ -105,12 +105,41 @@ class Miscitem_model extends CI_Model
                 LEFT JOIN student_misc_items ON student_misc_items.student_session_id = student_session.id
                     AND student_misc_items.misc_item_id = ?
                 WHERE student_session.session_id = ?
-                    AND student_session.class_id = ?
-                    AND student_session.section_id = ?
-                    AND students.is_active = 'yes'
-                ORDER BY students.firstname ASC, students.id ASC";
+                    AND students.is_active = 'yes'";
 
-        return $this->db->query($sql, array((int) $misc_item_id, (int) $session_id, (int) $class_id, (int) $section_id))->result();
+        $params = array((int) $misc_item_id, (int) $session_id);
+
+        if (!empty($class_id)) {
+            $sql     .= " AND student_session.class_id = ?";
+            $params[] = (int) $class_id;
+        }
+        if (!empty($section_id)) {
+            $sql     .= " AND student_session.section_id = ?";
+            $params[] = (int) $section_id;
+        }
+        if ($keyword !== '') {
+            $like     = '%' . $keyword . '%';
+            $sql     .= " AND (
+                students.admission_no LIKE ?
+                OR students.firstname LIKE ?
+                OR students.middlename LIKE ?
+                OR students.lastname LIKE ?
+                OR CONCAT_WS(' ', students.firstname, students.middlename, students.lastname) LIKE ?
+                OR students.father_name LIKE ?
+                OR students.mobileno LIKE ?
+            )";
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        $sql .= " ORDER BY students.firstname ASC, students.id ASC";
+
+        return $this->db->query($sql, $params)->result();
     }
 
     public function saveStudentMiscItems($records)
@@ -142,7 +171,7 @@ class Miscitem_model extends CI_Model
         return true;
     }
 
-    public function getPaidNotPaidReport($misc_item_id, $session_id, $class_id = null, $section_id = null, $from_date = null, $to_date = null, $status = 'all')
+    public function getPaidNotPaidReport($misc_item_id, $session_id, $class_id = null, $section_id = null, $from_date = null, $to_date = null, $status = 'all', $keyword = '')
     {
         $params = array((int) $misc_item_id, (int) $session_id);
         $where  = " WHERE student_session.session_id = ? AND students.is_active = 'yes' ";
@@ -166,6 +195,26 @@ class Miscitem_model extends CI_Model
             $where .= " AND IFNULL(student_misc_items.is_taken, 0) = 1 AND (IFNULL(student_misc_items.actual_cost, 0) - IFNULL(student_misc_items.paid_amount, 0)) > 0 ";
         } elseif ($status === 'not_taken') {
             $where .= " AND IFNULL(student_misc_items.is_taken, 0) = 0 ";
+        }
+        $keyword = trim((string) $keyword);
+        if ($keyword !== '') {
+            $like   = '%' . $keyword . '%';
+            $where .= " AND (
+                students.admission_no LIKE ?
+                OR students.firstname LIKE ?
+                OR students.middlename LIKE ?
+                OR students.lastname LIKE ?
+                OR CONCAT_WS(' ', students.firstname, students.middlename, students.lastname) LIKE ?
+                OR students.father_name LIKE ?
+                OR students.mobileno LIKE ?
+            ) ";
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
         }
 
         $sql = "SELECT
@@ -197,8 +246,31 @@ class Miscitem_model extends CI_Model
         return $this->db->query($sql, $params)->result();
     }
 
-    public function getStudentCountReport($misc_item_id, $session_id)
+    public function getStudentCountReport($misc_item_id, $session_id, $keyword = '')
     {
+        $params  = array((int) $misc_item_id, (int) $session_id);
+        $where   = " WHERE student_session.session_id = ? AND students.is_active = 'yes' ";
+        $keyword = trim((string) $keyword);
+
+        if ($keyword !== '') {
+            $like   = '%' . $keyword . '%';
+            $where .= " AND (
+                classes.class LIKE ?
+                OR sections.section LIKE ?
+                OR CONCAT(classes.class, '-', sections.section) LIKE ?
+                OR students.admission_no LIKE ?
+                OR students.firstname LIKE ?
+                OR students.middlename LIKE ?
+                OR students.lastname LIKE ?
+                OR CONCAT_WS(' ', students.firstname, students.middlename, students.lastname) LIKE ?
+                OR students.father_name LIKE ?
+                OR students.mobileno LIKE ?
+            ) ";
+            for ($i = 0; $i < 10; $i++) {
+                $params[] = $like;
+            }
+        }
+
         $sql = "SELECT
                     classes.id AS class_id,
                     classes.class,
@@ -213,11 +285,10 @@ class Miscitem_model extends CI_Model
                 INNER JOIN sections ON sections.id = student_session.section_id
                 LEFT JOIN student_misc_items ON student_misc_items.student_session_id = student_session.id
                     AND student_misc_items.misc_item_id = ?
-                WHERE student_session.session_id = ?
-                    AND students.is_active = 'yes'
+                " . $where . "
                 GROUP BY classes.id, sections.id, classes.class, sections.section
                 ORDER BY classes.id ASC, sections.id ASC";
 
-        return $this->db->query($sql, array((int) $misc_item_id, (int) $session_id))->result();
+        return $this->db->query($sql, $params)->result();
     }
 }

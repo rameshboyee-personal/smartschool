@@ -98,6 +98,7 @@ $currency_symbol = $this->customlib->getSchoolCurrencyFormat();
                                 <tr>
                                     <th>Account</th>
                                     <th>Account Name</th>
+                                    <th>Sub Head</th>
                                     <th>Income (<?php echo $currency_symbol; ?>)</th>
                                     <th>Expense (<?php echo $currency_symbol; ?>)</th>
                                 </tr>
